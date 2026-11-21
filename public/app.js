@@ -679,8 +679,6 @@ function actorCard(a){
     return `<span class="badge" style="background:#10b981;color:white">${icons[c]||''} ${labels[c]||c}</span>`;
   }).join(' ');
   
-  const premiumBadge = a.owner_plan === 'premium' ? '<span class="badge" style="background:#fbbf24;color:#000">💎 PREMIUM</span>' : '';
-  
   // Afficher les produits avec images si disponibles
   const productsHtml = (a.products||[]).map(p => {
     const productName = typeof p === 'string' ? p : p.name;
@@ -698,7 +696,7 @@ function actorCard(a){
     }
   }).join('');
   
-  el.innerHTML=`${photoHtml}<div class="name"><strong>${a.name}</strong> ${a.verified?'<span class="badge">✔︎ vérifié</span>':''} ${premiumBadge} ${ratingText}${distanceText}</div>
+  el.innerHTML=`${photoHtml}<div class="name"><strong>${a.name}</strong> ${a.verified?'<span class="badge">✔︎ vérifié</span>':''} ${ratingText}${distanceText}</div>
    <div><span class="badge">${roleLabel(a.role)}</span> <span class="badge">${a.region}</span> ${a.localite? '· '+a.localite:''} ${certBadges}</div>
   <div style="margin-top:8px;">${productsHtml}</div>
   <div>${a.need||''}</div>
@@ -806,7 +804,6 @@ function openActorProfile(actor){
             <span class="badge" style="font-size:14px;">${roleLabel(actor.role)}</span>
             <span class="badge" style="font-size:14px;">${actor.region}</span>
             ${actor.verified ? '<span class="badge" style="background:#10b981;color:white;">✔︎ Vérifié</span>' : ''}
-            ${actor.owner_plan === 'premium' ? '<span class="badge" style="background:#fbbf24;color:#000">💎 PREMIUM</span>' : ''}
           </div>
           <div style="color:#fbbf24;font-size:16px;">${stars}</div>
         </div>
@@ -3678,11 +3675,10 @@ function renderCommercialRecruits(users){
   const tbody = document.getElementById('commercialRecruitsList');
   if(!tbody) return;
   if(users.length === 0){
-    tbody.innerHTML = '<tr><td colspan="8" class="muted" style="text-align:center;padding:20px;">Aucun utilisateur recruté</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="7" class="muted" style="text-align:center;padding:20px;">Aucun utilisateur recruté</td></tr>';
     return;
   }
   tbody.innerHTML = users.map(u => {
-    const planBadge = u.plan === 'premium' ? '<span class="badge" style="background:#fbbf24;color:white">💎 Premium</span>' : '<span class="badge" style="background:#d1d5db">Free</span>';
     const date = u.created_at ? new Date(u.created_at).toLocaleDateString('fr-FR') : '-';
     return `<tr>
       <td>${u.id}</td>
@@ -3690,7 +3686,6 @@ function renderCommercialRecruits(users){
       <td>${u.email || u.phone || '-'}</td>
       <td>${roleLabel(u.role)}</td>
       <td>${u.region || '-'}</td>
-      <td>${planBadge}</td>
       <td>${u.actors_count || 0}</td>
       <td>${date}</td>
     </tr>`;
