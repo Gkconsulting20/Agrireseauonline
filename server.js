@@ -44,6 +44,12 @@ app.use(session({
   cookie: { maxAge: 1000*60*60*24*7, httpOnly: true, sameSite: 'lax' }
 }));
 app.use(cors({ origin: true, credentials: true }));
+// PWA : servir le manifeste avec le bon type MIME (certaines versions de
+// `mime` ne connaissent pas .webmanifest).
+app.get('/manifest.webmanifest', (req, res) => {
+  res.type('application/manifest+json');
+  res.sendFile(path.join(__dirname, 'public', 'manifest.webmanifest'));
+});
 app.use(express.static(path.join(__dirname, 'public')));
 
 const passwordVersion = hash => crypto.createHash('sha256').update(hash).digest('hex');

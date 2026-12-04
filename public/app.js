@@ -3978,3 +3978,33 @@ window.filterActorsByRegion = filterActorsByRegion;
 window.filterActorsByProduct = filterActorsByProduct;
 
 await boot();
+
+// PWA — enregistrement du service worker + bouton d'installation
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch((e) => console.log('SW non enregistré', e));
+  });
+}
+let _installPrompt = null;
+const _btnInstall = document.getElementById('btnInstall');
+function _refreshInstallButton() {
+  if (!_btnInstall) return;
+  const standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  _btnInstall.style.display = (_installPrompt && !standalone) ? '' : 'none';
+}
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  _installPrompt = e;
+  _refreshInstallButton();
+});
+window.addEventListener('appinstalled', () => { _installPrompt = null; _refreshInstallButton(); });
+if (_btnInstall) {
+  _btnInstall.addEventListener('click', async () => {
+    if (!_installPrompt) return;
+    _installPrompt.prompt();
+    await _installPrompt.userChoice;
+    _installPrompt = null;
+    _refreshInstallButton();
+  });
+}
+_refreshInstallButton();
