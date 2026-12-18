@@ -413,7 +413,13 @@ async function openLogin(){
   </div>
   <div style="text-align:center;margin:10px 0;"><a href="#" id="forgotPasswordLink" style="color:#0a7c2f;font-size:14px;">🔑 Mot de passe oublié ?</a></div>
   <div class="dialog-actions"><button type="button" id="btnDoLogin">Se connecter</button><button type="button" id="btnDoRegister">Créer un compte</button><button type="button" id="cancelL">Annuler</button></div></form>`;
-  document.body.appendChild(dlg); dlg.showModal(); 
+  document.body.appendChild(dlg); dlg.showModal();
+  // Lien d'affiliation commercial (?code=COM-... ou ?ref=COM-...) : code pré-rempli
+  const affiliationCode = new URLSearchParams(window.location.search).get('code')
+    || new URLSearchParams(window.location.search).get('ref');
+  if(affiliationCode){
+    dlg.querySelector('[name="commercial_code"]').value = affiliationCode.trim().toUpperCase();
+  }
   dlg.querySelector('#cancelL').onclick=()=> dlg.close();
   
   // Géolocalisation pour inscription
@@ -3658,24 +3664,30 @@ async function loadCommercialStats(){
       const stats = await r.json();
       document.getElementById('commercialTotalUsers').textContent = stats.totalUsers;
       document.getElementById('commercialTotalActors').textContent = stats.totalActors;
-      document.getElementById('commercialPremiumUsers').textContent = stats.premiumUsers;
+      document.getElementById('commercialValidatedUsers').textContent = stats.validatedUsers;
       renderCommercialRecruits(stats.recentUsers);
+      if(stats.commercial_code) displayCommercialCode(stats.commercial_code);
     }
     const userR = await fetch('/api/auth/me');
     const user = await userR.json();
-    if(user.commercial_code){
-      document.getElementById('commercialCodeDisplay').value = user.commercial_code;
-    }
+    if(user && user.commercial_code) displayCommercialCode(user.commercial_code);
   } catch(e) {
     console.error('Error loading commercial stats:', e);
   }
+}
+
+function displayCommercialCode(code){
+  const codeInput = document.getElementById('commercialCodeDisplay');
+  if(codeInput) codeInput.value = code;
+  const linkInput = document.getElementById('commercialLinkDisplay');
+  if(linkInput) linkInput.value = `${window.location.origin}/?code=${encodeURIComponent(code)}`;
 }
 
 function renderCommercialRecruits(users){
   const tbody = document.getElementById('commercialRecruitsList');
   if(!tbody) return;
   if(users.length === 0){
-    tbody.innerHTML = '<tr><td colspan="7" class="muted" style="text-align:center;padding:20px;">Aucun utilisateur recruté</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="8" class="muted" style="text-align:center;padding:20px;">Aucun utilisateur recruté</td></tr>';
     return;
   }
   tbody.innerHTML = users.map(u => {
@@ -3687,6 +3699,7 @@ function renderCommercialRecruits(users){
       <td>${roleLabel(u.role)}</td>
       <td>${u.region || '-'}</td>
       <td>${u.actors_count || 0}</td>
+      <td>${!u.status || u.status === 'active' ? '✅ Oui' : 'Non'}</td>
       <td>${date}</td>
     </tr>`;
   }).join('');
@@ -3694,9 +3707,18 @@ function renderCommercialRecruits(users){
 
 document.getElementById('btnCopyCommercialCode')?.addEventListener('click', () => {
   const input = document.getElementById('commercialCodeDisplay');
+  if(!input.value) return alert('Code non encore chargé, réessayez dans un instant.');
   input.select();
   navigator.clipboard.writeText(input.value);
   alert('✓ Code copié !');
+});
+
+document.getElementById('btnCopyCommercialLink')?.addEventListener('click', () => {
+  const input = document.getElementById('commercialLinkDisplay');
+  if(!input.value) return alert('Lien non encore chargé, réessayez dans un instant.');
+  input.select();
+  navigator.clipboard.writeText(input.value);
+  alert('✓ Lien d’affiliation copié !');
 });
 
 // Admin commercial functions
@@ -3741,7 +3763,7 @@ function renderAdminCommercials(){
       <td>${c.region || '-'}</td>
       <td><strong>${c.total_recruits || 0}</strong></td>
       <td>${c.total_actors || 0}</td>
-      <td><strong style="color:#fbbf24;">💎 ${c.premium_recruits || 0}</strong></td>
+      <td><strong style="color:#059669;">✅ ${c.validated_recruits || 0}</strong></td>
       <td>${statusBadge}</td>
       <td style="display:flex;gap:5px;flex-wrap:wrap;">
         <button onclick="viewCommercialDetails(${c.id})" style="background:#3b82f6;color:white;padding:4px 8px;font-size:12px;">📊 Détails</button>
@@ -3802,18 +3824,12 @@ async function viewCommercialDetails(commercialId){
   const commercial = ADMIN_COMMERCIALS.find(c => c.id === commercialId);
   if(!commercial) return;
   
-  try {
-    const r = await fetch('/api/commercial/recruits');
-    if(!r.ok) return alert('Erreur lors du chargement des détails');
-    
-    alert(`📊 Performance de ${commercial.name}\n\n` +
-          `👥 Utilisateurs recrutés: ${commercial.total_recruits}\n` +
-          `📦 Acteurs créés: ${commercial.total_actors}\n` +
-          `💎 Clients Premium: ${commercial.premium_recruits}\n` +
-          `🔗 Code: ${commercial.commercial_code}`);
-  } catch(e) {
-    console.error('Error:', e);
-  }
+  alert(`📊 Performance de ${commercial.name}\n\n` +
+        `👥 Utilisateurs recrutés: ${commercial.total_recruits}\n` +
+        `✅ Inscriptions validées: ${commercial.validated_recruits}\n` +
+        `📦 Acteurs créés: ${commercial.total_actors}\n` +
+        `🔗 Code: ${commercial.commercial_code}\n\n` +
+        `Application gratuite : aucune commission à payer.`);
 }
 
 window.viewCommercialDetails = viewCommercialDetails;
@@ -3937,6 +3953,7 @@ async function boot(){
       commercialTab.classList.add('active');
       document.getElementById('commercial').classList.add('active');
     }
+    loadCommercialStats();
   } else {
     // Pour les utilisateurs normaux, afficher les onglets appropriés
     const statsTab = document.getElementById('statsTab');

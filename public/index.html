@@ -409,7 +409,7 @@
             <th>Région</th>
             <th>Recrutés</th>
             <th>Acteurs</th>
-            <th>Premium</th>
+            <th>Inscriptions validées</th>
             <th>Statut</th>
             <th>Actions</th>
           </tr>
@@ -432,7 +432,7 @@
 <section id="commercial" class="tab">
   <div class="card">
     <h3>📊 Tableau de Bord Commercial</h3>
-    <p class="muted" style="margin:10px 0;">Suivez vos performances et vos recrutements</p>
+    <p class="muted" style="margin:10px 0;">Suivez vos apports : application gratuite, aucune commission à payer — votre indicateur est le nombre d’inscriptions validées (comptes actifs rattachés à votre code)</p>
     
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:15px;margin:20px 0;">
       <div style="background:linear-gradient(135deg,#3b82f6,#2563eb);color:white;padding:20px;border-radius:12px;box-shadow:0 4px 6px rgba(0,0,0,0.1);">
@@ -444,8 +444,8 @@
         <div style="font-size:14px;opacity:0.9;">Acteurs créés</div>
       </div>
       <div style="background:linear-gradient(135deg,#fbbf24,#f59e0b);color:white;padding:20px;border-radius:12px;box-shadow:0 4px 6px rgba(0,0,0,0.1);">
-        <div style="font-size:32px;font-weight:bold;" id="commercialPremiumUsers">0</div>
-        <div style="font-size:14px;opacity:0.9;">💎 Clients Premium</div>
+        <div style="font-size:32px;font-weight:bold;" id="commercialValidatedUsers">0</div>
+        <div style="font-size:14px;opacity:0.9;">✅ Inscriptions validées</div>
       </div>
     </div>
     
@@ -455,8 +455,13 @@
         <input id="commercialCodeDisplay" type="text" readonly style="flex:1;padding:10px;font-size:16px;font-weight:bold;border:2px solid #10b981;border-radius:8px;background:white;">
         <button id="btnCopyCommercialCode" style="background:#10b981;color:white;padding:10px 20px;">📋 Copier</button>
       </div>
+      <p style="font-weight:bold;margin:15px 0 5px 0;">🔗 Votre lien d’affiliation :</p>
+      <div style="display:flex;gap:10px;align-items:center;">
+        <input id="commercialLinkDisplay" type="text" readonly style="flex:1;padding:10px;font-size:14px;border:2px solid #10b981;border-radius:8px;background:white;">
+        <button id="btnCopyCommercialLink" style="background:#10b981;color:white;padding:10px 20px;">📋 Copier</button>
+      </div>
       <p class="muted" style="margin:10px 0 0 0;font-size:13px;">
-        Les utilisateurs doivent entrer ce code lors de leur inscription pour être liés à vous
+        Partagez ce lien : votre code sera pré-rempli à l’inscription. Sinon, l’utilisateur saisit votre code dans le champ « Code commercial ». Un code invalide est refusé avec un message, jamais ignoré.
       </p>
     </div>
     
@@ -479,6 +484,7 @@
             <th>Rôle</th>
             <th>Région</th>
             <th>Acteurs</th>
+            <th>Inscription validée</th>
             <th>Date inscription</th>
           </tr>
         </thead>

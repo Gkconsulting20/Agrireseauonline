@@ -72,12 +72,12 @@ function normalizePhone(value){
 async function requireAuth(req,res,next){
   if(!req.session.user) return res.status(401).json({error:'auth_required'});
   try {
-    const user = await db.getOne('SELECT id, password_hash, is_admin, is_commercial, status FROM users WHERE id=$1', [req.session.user.id]);
+    const user = await db.getOne('SELECT id, password_hash, is_admin, is_commercial, status, commercial_code FROM users WHERE id=$1', [req.session.user.id]);
     if(!user || user.status === 'blocked' || req.session.passwordVersion !== passwordVersion(user.password_hash)){
       req.session.destroy(()=>{});
       return res.status(401).json({error:'auth_required'});
     }
-    Object.assign(req.session.user, {is_admin:user.is_admin, is_commercial:user.is_commercial, status:user.status});
+    Object.assign(req.session.user, {is_admin:user.is_admin, is_commercial:user.is_commercial, status:user.status, commercial_code:user.commercial_code||null});
     next();
   } catch { return res.status(503).json({error:'authorization_unavailable'}); }
 }
@@ -128,12 +128,17 @@ app.post('/api/auth/register', async (req,res)=>{
     if(existingPhone) return res.status(400).json({error:'phone_exists', message:'Ce numéro de téléphone est déjà utilisé par un autre compte.'});
   }
   
+  // Rattachement commercial : un code fourni mais introuvable est refusé
+  // explicitement (jamais ignoré en silence, sinon l'apport est perdu).
+  // Laisser le champ vide reste possible (inscription sans commercial).
   let recruitedBy = null;
-  if(commercial_code){
-    const commercial = await db.getOne('SELECT id FROM users WHERE commercial_code=$1 AND is_commercial=true', [commercial_code.trim()]);
-    if(commercial){
-      recruitedBy = commercial.id;
+  const normalizedCommercialCode = commercial_code ? String(commercial_code).trim().toUpperCase() : '';
+  if(normalizedCommercialCode){
+    const commercial = await db.getOne("SELECT id FROM users WHERE UPPER(commercial_code)=$1 AND is_commercial=true AND COALESCE(status,'active')<>'blocked'", [normalizedCommercialCode]);
+    if(!commercial){
+      return res.status(400).json({error:'invalid_commercial_code', message:'Code commercial introuvable. Vérifiez le code (format COM-NOM-XXXX) ou laissez le champ vide pour vous inscrire sans commercial.'});
     }
+    recruitedBy = commercial.id;
   }
   
   try{ 
@@ -166,7 +171,7 @@ app.post('/api/auth/login', async (req,res)=>{
   if(u.status === 'blocked') return res.status(403).json({error:'account_blocked',message:'Votre compte a été bloqué'}); 
   if(!bcrypt.compareSync(password||'',u.password_hash)) return res.status(400).json({error:'invalid_credentials'}); 
   req.session.passwordVersion = passwordVersion(u.password_hash);
-  req.session.user={id:u.id,email:u.email,name:u.name,region:u.region,role:u.role,phone:u.phone,whatsapp:u.whatsapp,lat:u.lat,lng:u.lng,is_admin:u.is_admin,is_commercial:u.is_commercial,status:u.status}; 
+  req.session.user={id:u.id,email:u.email,name:u.name,region:u.region,role:u.role,phone:u.phone,whatsapp:u.whatsapp,lat:u.lat,lng:u.lng,is_admin:u.is_admin,is_commercial:u.is_commercial,status:u.status,commercial_code:u.commercial_code||null}; 
   res.json(req.session.user); 
 });
 
@@ -190,8 +195,8 @@ app.put('/api/user/profile', requireAuth, async (req,res)=>{
       req.session.passwordVersion = passwordVersion(newHash);
     }
     
-    const normalizedPhone = phone ? phone.replace(/\s+/g, '') : null;
-    const normalizedWhatsapp = whatsapp ? whatsapp.replace(/\s+/g, '') : null;
+    const normalizedPhone = normalizePhone(phone);
+    const normalizedWhatsapp = normalizePhone(whatsapp);
     const finalRole = role || currentUser.role || '';
     
     await db.query(
@@ -199,7 +204,7 @@ app.put('/api/user/profile', requireAuth, async (req,res)=>{
       [name, email?(email.trim().toLowerCase()):null, normalizedPhone, normalizedWhatsapp, region, finalRole, userId]
     );
     
-    const updated = await db.getOne('SELECT id, email, name, phone, whatsapp, region, role, lat, lng, is_admin, is_commercial, status FROM users WHERE id=$1', [userId]);
+    const updated = await db.getOne('SELECT id, email, name, phone, whatsapp, region, role, lat, lng, is_admin, is_commercial, status, commercial_code FROM users WHERE id=$1', [userId]);
     req.session.user = updated;
     res.json(updated);
   } catch(e) {
@@ -632,6 +637,9 @@ app.get('/api/subscription', requireAuth, async (req,res)=>{
 });
 
 app.post('/api/admin/activate-premium', requireAdmin, async (req,res)=>{
+  // Offre actuelle : application gratuite pour tous, aucun Premium à activer
+  // et aucune commission commerciale. Code conservé pour une réactivation éventuelle.
+  return res.status(503).json({error:'premium_suspended', message:'AgriRéseau est gratuit pour tous : il n’y a pas d’offre Premium à activer.'});
   const {userEmail, transactionId, paymentMethod} = req.body;
   if(!userEmail || !transactionId) return res.status(400).json({error:'Missing userEmail or transactionId'});
   
@@ -690,7 +698,7 @@ app.get('/api/admin/logistics', requireAdmin, async (req,res)=>{
 // Commercial endpoints - Performance tracking and management
 app.get('/api/commercial/stats', requireAuth, async (req,res)=>{
   const userId = req.session.user.id;
-  const user = await db.getOne('SELECT is_commercial FROM users WHERE id=$1', [userId]);
+  const user = await db.getOne('SELECT is_commercial, commercial_code FROM users WHERE id=$1', [userId]);
   
   if(!user || !user.is_commercial){
     return res.status(403).json({error: 'Accès réservé aux commerciaux'});
@@ -698,13 +706,13 @@ app.get('/api/commercial/stats', requireAuth, async (req,res)=>{
   
   const totalUsers = await db.getOne('SELECT COUNT(*) as count FROM users WHERE recruited_by=$1', [userId]);
   const totalActors = await db.getOne('SELECT COUNT(*) as count FROM actors WHERE recruited_by=$1', [userId]);
-  const premiumUsers = await db.getOne('SELECT COUNT(*) as count FROM users u JOIN subscriptions s ON u.id=s.user_id WHERE u.recruited_by=$1 AND s.plan=$2 AND s.status=$3', [userId, 'premium', 'active']);
+  // Application gratuite : aucune commission. L'indicateur d'apport est
+  // l'inscription validée = compte rattaché (recruited_by) et actif.
+  const validatedUsers = await db.getOne("SELECT COUNT(*) as count FROM users WHERE recruited_by=$1 AND COALESCE(status,'active')='active'", [userId]);
   const recentUsers = await db.getAll(`
-    SELECT u.id, u.name, u.email, u.phone, u.role, u.created_at,
-           s.plan, s.status as subscription_status,
+    SELECT u.id, u.name, u.email, u.phone, u.role, u.region, u.status, u.created_at,
            (SELECT COUNT(*) FROM actors WHERE owner_id=u.id) as actors_count
     FROM users u
-    LEFT JOIN subscriptions s ON u.id=s.user_id
     WHERE u.recruited_by=$1
     ORDER BY u.created_at DESC
     LIMIT 10
@@ -712,9 +720,10 @@ app.get('/api/commercial/stats', requireAuth, async (req,res)=>{
   const recentActors = await db.getAll('SELECT a.*, u.name as owner_name FROM actors a LEFT JOIN users u ON a.owner_id=u.id WHERE a.recruited_by=$1 ORDER BY a.created_at DESC LIMIT 10', [userId]);
   
   res.json({
+    commercial_code: user.commercial_code || null,
     totalUsers: parseInt(totalUsers.count),
     totalActors: parseInt(totalActors.count),
-    premiumUsers: parseInt(premiumUsers.count),
+    validatedUsers: parseInt(validatedUsers.count),
     recentUsers,
     recentActors
   });
@@ -746,19 +755,17 @@ app.get('/api/commercial/report', requireAuth, async (req,res)=>{
   
   // Récupérer toutes les données de performance
   const recruits = await db.getAll(`
-    SELECT u.id, u.name, u.email, u.phone, u.role, u.region, u.created_at,
-           s.plan, s.status as subscription_status,
+    SELECT u.id, u.name, u.email, u.phone, u.role, u.region, u.status, u.created_at,
            COUNT(a.id) as actors_count
     FROM users u
-    LEFT JOIN subscriptions s ON u.id = s.user_id
     LEFT JOIN actors a ON a.owner_id = u.id
     WHERE u.recruited_by = $1
-    GROUP BY u.id, u.name, u.email, u.phone, u.role, u.region, u.created_at, s.plan, s.status
+    GROUP BY u.id, u.name, u.email, u.phone, u.role, u.region, u.status, u.created_at
     ORDER BY u.created_at DESC
   `, [userId]);
   
   // Générer le CSV avec échappement sécurisé
-  const csvHeader = 'ID,Nom,Email,Téléphone,Rôle,Région,Date inscription,Plan,Statut,Nombre acteurs\n';
+  const csvHeader = 'ID,Nom,Email,Téléphone,Rôle,Région,Date inscription,Inscription validée,Nombre acteurs\n';
   const csvRows = recruits.map(r => {
     const date = r.created_at ? new Date(r.created_at).toLocaleDateString('fr-FR') : '';
     return [
@@ -769,8 +776,7 @@ app.get('/api/commercial/report', requireAuth, async (req,res)=>{
       escapeCSV(r.role),
       escapeCSV(r.region),
       escapeCSV(date),
-      escapeCSV(r.plan || 'free'),
-      escapeCSV(r.subscription_status || 'active'),
+      escapeCSV(!r.status || r.status === 'active' ? 'Oui' : 'Non'),
       r.actors_count || 0
     ].join(',');
   }).join('\n');
@@ -793,18 +799,16 @@ app.get('/api/admin/commercials/:id/report', requireAdmin, async (req,res)=>{
   }
   
   const recruits = await db.getAll(`
-    SELECT u.id, u.name, u.email, u.phone, u.role, u.region, u.created_at,
-           s.plan, s.status as subscription_status,
+    SELECT u.id, u.name, u.email, u.phone, u.role, u.region, u.status, u.created_at,
            COUNT(a.id) as actors_count
     FROM users u
-    LEFT JOIN subscriptions s ON u.id = s.user_id
     LEFT JOIN actors a ON a.owner_id = u.id
     WHERE u.recruited_by = $1
-    GROUP BY u.id, u.name, u.email, u.phone, u.role, u.region, u.created_at, s.plan, s.status
+    GROUP BY u.id, u.name, u.email, u.phone, u.role, u.region, u.status, u.created_at
     ORDER BY u.created_at DESC
   `, [commercialId]);
   
-  const csvHeader = 'ID,Nom,Email,Téléphone,Rôle,Région,Date inscription,Plan,Statut,Nombre acteurs\n';
+  const csvHeader = 'ID,Nom,Email,Téléphone,Rôle,Région,Date inscription,Inscription validée,Nombre acteurs\n';
   const csvRows = recruits.map(r => {
     const date = r.created_at ? new Date(r.created_at).toLocaleDateString('fr-FR') : '';
     return [
@@ -815,8 +819,7 @@ app.get('/api/admin/commercials/:id/report', requireAdmin, async (req,res)=>{
       escapeCSV(r.role),
       escapeCSV(r.region),
       escapeCSV(date),
-      escapeCSV(r.plan || 'free'),
-      escapeCSV(r.subscription_status || 'active'),
+      escapeCSV(!r.status || r.status === 'active' ? 'Oui' : 'Non'),
       r.actors_count || 0
     ].join(',');
   }).join('\n');
@@ -835,20 +838,19 @@ app.get('/api/admin/commercials/reports/consolidated', requireAdmin, async (req,
     SELECT u.id, u.name, u.commercial_code, u.region, u.created_at,
            COUNT(DISTINCT ur.id) as total_recruits,
            COUNT(DISTINCT a.id) as total_actors,
-           COUNT(DISTINCT CASE WHEN s.plan='premium' AND s.status='active' THEN ur.id END) as premium_recruits
+           COUNT(DISTINCT CASE WHEN COALESCE(ur.status,'active')='active' THEN ur.id END) as validated_recruits
     FROM users u
     LEFT JOIN users ur ON ur.recruited_by = u.id
     LEFT JOIN actors a ON a.recruited_by = u.id
-    LEFT JOIN subscriptions s ON ur.id = s.user_id
     WHERE u.is_commercial = true
     GROUP BY u.id, u.name, u.commercial_code, u.region, u.created_at
     ORDER BY total_recruits DESC
   `);
   
-  const csvHeader = 'ID,Nom Commercial,Code,Région,Date création,Total recrutés,Total acteurs,Clients Premium,Taux conversion Premium (%)\n';
+  const csvHeader = 'ID,Nom Commercial,Code,Région,Date création,Total recrutés,Total acteurs,Inscriptions validées,Taux inscriptions validées (%)\n';
   const csvRows = commercials.map(c => {
     const date = c.created_at ? new Date(c.created_at).toLocaleDateString('fr-FR') : '';
-    const conversionRate = c.total_recruits > 0 ? ((c.premium_recruits / c.total_recruits) * 100).toFixed(2) : '0.00';
+    const conversionRate = c.total_recruits > 0 ? ((c.validated_recruits / c.total_recruits) * 100).toFixed(2) : '0.00';
     return [
       c.id,
       escapeCSV(c.name),
@@ -857,7 +859,7 @@ app.get('/api/admin/commercials/reports/consolidated', requireAdmin, async (req,
       escapeCSV(date),
       c.total_recruits || 0,
       c.total_actors || 0,
-      c.premium_recruits || 0,
+      c.validated_recruits || 0,
       conversionRate
     ].join(',');
   }).join('\n');
@@ -879,11 +881,9 @@ app.get('/api/commercial/recruits', requireAuth, async (req,res)=>{
   }
   
   const users = await db.getAll(`
-    SELECT u.id, u.name, u.email, u.phone, u.role, u.region, u.created_at,
-           s.plan, s.status as subscription_status,
+    SELECT u.id, u.name, u.email, u.phone, u.role, u.region, u.status, u.created_at,
            (SELECT COUNT(*) FROM actors WHERE owner_id=u.id) as actors_count
     FROM users u
-    LEFT JOIN subscriptions s ON u.id = s.user_id
     WHERE u.recruited_by = $1
     ORDER BY u.created_at DESC
   `, [userId]);
@@ -897,9 +897,8 @@ app.get('/api/admin/commercials', requireAdmin, async (req,res)=>{
            u.is_commercial, u.status, u.created_at,
            (SELECT COUNT(*) FROM users WHERE recruited_by=u.id) as total_recruits,
            (SELECT COUNT(*) FROM actors WHERE recruited_by=u.id) as total_actors,
-           (SELECT COUNT(*) FROM users ur 
-            JOIN subscriptions s ON ur.id=s.user_id 
-            WHERE ur.recruited_by=u.id AND s.plan='premium' AND s.status='active') as premium_recruits
+           (SELECT COUNT(*) FROM users ur
+            WHERE ur.recruited_by=u.id AND COALESCE(ur.status,'active')='active') as validated_recruits
     FROM users u
     WHERE u.is_commercial = true
     ORDER BY u.created_at DESC
@@ -914,20 +913,30 @@ app.post('/api/admin/commercials/create', requireAdmin, async (req,res)=>{
     return res.status(400).json({error: 'Nom, mot de passe et email OU téléphone requis'});
   }
   
-  const existingUser = email 
-    ? await db.getOne('SELECT id FROM users WHERE email=$1', [email])
-    : await db.getOne('SELECT id FROM users WHERE phone=$1', [phone?.replace(/\s/g,'')]);
+  const normalizedEmail = email ? String(email).trim().toLowerCase() : null;
+  const normalizedPhone = normalizePhone(phone);
+  const normalizedWhatsapp = normalizePhone(whatsapp);
+  const existingUser = normalizedEmail
+    ? await db.getOne('SELECT id FROM users WHERE email=$1', [normalizedEmail])
+    : await db.getOne('SELECT id FROM users WHERE phone=$1', [normalizedPhone]);
   
   if(existingUser){
     return res.status(400).json({error: 'Un utilisateur avec cet email/téléphone existe déjà'});
   }
   
-  const commercialCode = `COM-${name.toUpperCase().replace(/\s/g,'').substring(0,6)}-${Date.now().toString().slice(-4)}`;
+  const codeName = name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]/g,'').substring(0,6) || 'AGENT';
+  let commercialCode = null;
+  for(let attempt=0; attempt<20 && !commercialCode; attempt++){
+    const candidate = `COM-${codeName}-${String(crypto.randomInt(0,10000)).padStart(4,'0')}`;
+    const taken = await db.getOne('SELECT id FROM users WHERE commercial_code=$1', [candidate]);
+    if(!taken) commercialCode = candidate;
+  }
+  if(!commercialCode) return res.status(500).json({error:'Impossible de générer un code commercial unique, réessayez'});
   const hashedPassword = await bcrypt.hash(password, 10);
   
   const newCommercial = await db.insertOne(
     'INSERT INTO users (name, email, phone, whatsapp, region, password_hash, is_commercial, commercial_code, role, status) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
-    [name, email||null, phone?.replace(/\s/g,'')||null, whatsapp||null, region||null, hashedPassword, true, commercialCode, 'commercial', 'active']
+    [name, normalizedEmail, normalizedPhone, normalizedWhatsapp, region||null, hashedPassword, true, commercialCode, 'commercial', 'active']
   );
   
   await db.query(
@@ -949,17 +958,19 @@ app.put('/api/admin/commercials/:id', requireAdmin, async (req,res)=>{
   const commercialId = Number(req.params.id);
   const {name, email, phone, whatsapp, region, status, is_commercial} = req.body;
   
+  const normalizedEmail = email ? String(email).trim().toLowerCase() : null;
+  const normalizedPhone = normalizePhone(phone);
+  const normalizedWhatsapp = normalizePhone(whatsapp);
   // Vérifier si l'email existe déjà pour un autre utilisateur
-  if(email){
-    const existingEmail = await db.getOne('SELECT id FROM users WHERE email=$1 AND id!=$2', [email, commercialId]);
+  if(normalizedEmail){
+    const existingEmail = await db.getOne('SELECT id FROM users WHERE email=$1 AND id!=$2', [normalizedEmail, commercialId]);
     if(existingEmail){
       return res.status(400).json({error: 'Cet email est déjà utilisé par un autre utilisateur'});
     }
   }
   
   // Vérifier si le téléphone existe déjà pour un autre utilisateur
-  if(phone){
-    const normalizedPhone = phone.replace(/\s/g,'');
+  if(normalizedPhone){
     const existingPhone = await db.getOne('SELECT id FROM users WHERE phone=$1 AND id!=$2', [normalizedPhone, commercialId]);
     if(existingPhone){
       return res.status(400).json({error: 'Ce téléphone est déjà utilisé par un autre utilisateur'});
@@ -968,7 +979,7 @@ app.put('/api/admin/commercials/:id', requireAdmin, async (req,res)=>{
   
   await db.query(
     'UPDATE users SET name=$1, email=$2, phone=$3, whatsapp=$4, region=$5, status=$6, is_commercial=$7 WHERE id=$8',
-    [name, email||null, phone?.replace(/\s/g,'')||null, whatsapp||null, region||null, status, is_commercial, commercialId]
+    [name, normalizedEmail, normalizedPhone, normalizedWhatsapp, region||null, status, is_commercial, commercialId]
   );
   
   const updated = await db.getOne('SELECT id, name, email, phone, whatsapp, region, commercial_code, is_commercial, status FROM users WHERE id=$1', [commercialId]);
