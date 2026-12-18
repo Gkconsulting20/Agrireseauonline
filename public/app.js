@@ -10,7 +10,8 @@ tabs.forEach(b=> b.addEventListener('click',()=>{
   if(b.dataset.tab==='budget'){ loadBudgets(); refreshCostBudgets(); }
   if(b.dataset.tab==='costing'){ loadBudgets().then(()=>{ loadCosts(); refreshCostBudgets(); }); }
   if(b.dataset.tab==='admin'){ loadAdminUsers(); loadAdminLogistics(); loadAdminCommercials(); }
-  if(b.dataset.tab==='commercial'){ loadCommercialStats(); }
+  if(b.dataset.tab==='commercial'){ history.replaceState(null,'','/commercial'); loadCommercialStats(); }
+  else if(window.location.pathname==='/commercial'){ history.replaceState(null,'','/'); }
   if(b.dataset.tab==='settings'){ loadUserSettings(); loadPaymentHistory(); }
   if(b.dataset.tab==='stats'){ loadStats(); loadNotifications(); }
 }));
@@ -3951,8 +3952,18 @@ async function boot(){
   loadMarketPrices();
   
   checkResetPasswordUrl();
-  
-  if(window._booted) return; 
+
+  // Lien direct espace commercial : agrireseau.online/commercial
+  // Connecté commercial : le tableau de bord Performance est déjà activé
+  // ci-dessus. Non connecté : ouvrir directement la connexion (une fois).
+  // Connecté non commercial : prévenir, l'espace est réservé aux commerciaux.
+  if(/^\/commercial\/?$/.test(window.location.pathname) && !window._commercialLinkHandled){
+    window._commercialLinkHandled = true;
+    if(!ME){ openLogin(); }
+    else if(!ME.is_commercial){ alert('Cet espace est réservé aux comptes commerciaux AgriRéseau. Connectez-vous avec votre compte commercial.'); }
+  }
+
+  if(window._booted) return;
   window._booted=true; 
 }
 

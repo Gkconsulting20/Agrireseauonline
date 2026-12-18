@@ -199,6 +199,8 @@ try {
   assert.match(appJs, /URLSearchParams\(window\.location\.search\)\.get\('code'\)/, 'code pré-rempli depuis le lien');
   assert.match(appJs, /loadCommercialStats\(\);\n  \} else \{/, 'dashboard chargé dès la connexion');
   assert.ok(!/premium_recruits|premiumUsers|Clients Premium/.test(appJs));
+  assert.ok(appJs.includes("/^\\/commercial\\/?$/"), 'lien direct /commercial reconnu');
+  assert.ok(appJs.includes("history.replaceState(null,'','/commercial')"), 'URL /commercial sur onglet Performance');
   assert.match(guide, /aucune commission/i);
   assert.match(guide, /inscriptions validées/i);
   assert.ok(!/1 000 FCFA|commission estimée|passer Premium|activer Premium/i.test(guide), 'guide sans Premium/commission');
