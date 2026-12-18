@@ -38,9 +38,7 @@ Obtenir l’autorisation du responsable avant d’activer un fournisseur ou de f
 
 ## Données de démonstration
 
-`POST /api/seed` exige un administrateur, `NODE_ENV=development` **et** `ENABLE_DEMO_SEED=true`. Il est refusé en production, même si le second paramètre est activé.
-
-Cette opération efface acteurs, logistique et avis. Ne jamais activer ces paramètres sur une base contenant des données réelles. Les tests vérifient les refus sans appeler le chemin destructif sur une base externe.
+Le seed de démonstration a été retiré du code : il n’existe plus de route permettant de charger des acteurs fictifs ni d’effacer les données pour les remplacer. Les compteurs publics ne présentent pas les comptes pré-créés comme des utilisateurs ; ils indiquent les coopératives référencées, les régions et les produits.
 
 ## Vérification sans toucher à la production
 

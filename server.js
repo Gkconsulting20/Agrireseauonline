@@ -251,40 +251,6 @@ app.get('/api/refs', async (req,res)=>{
   }); 
 });
 
-app.post('/api/seed', requireAdmin, (req,res,next)=>{
-  if(process.env.NODE_ENV !== 'development' || process.env.ENABLE_DEMO_SEED !== 'true') {
-    return res.status(403).json({error:'demo_disabled', message:'Les opérations de démonstration sont désactivées.'});
-  }
-  next();
-}, async (req,res)=>{
-  await db.query('DELETE FROM actors', []); 
-  await db.query('DELETE FROM logistics', []); 
-  await db.query('DELETE FROM ratings', []); 
-  const actors=[ 
-    {name:'Coopérative Agri-Plateaux',role:'producteur',region:'Plateaux',localite:'Kpalimé',products:['Maïs','Soja'],need:'Acheteurs en gros, Transport vers Lomé',volume:12000,price:450,photo_url:'https://images.unsplash.com/photo-1574943320219-553eb213f72d?w=200',certifications:['bio','quality'],lat:6.9006,lng:0.6323,phone:'+22890000001',whatsapp:'+22890000001',email:'coop.plateaux@example.com',verified:true}, 
-    {name:'Ferme Manioc Maritime',role:'producteur',region:'Maritime',localite:'Tsévié',products:['Manioc','Gari'],need:'Transformateurs pour gari, Transport local',volume:8000,price:350,photo_url:'https://images.unsplash.com/photo-1464226184884-fa280b87c399?w=200',certifications:['fair'],lat:6.4261,lng:1.2135,phone:'+22890000002',whatsapp:'+22890000002',email:'manioc.maritime@example.com',verified:false}, 
-    {name:'Élevage Bovin Savanes',role:'éleveur',region:'Savanes',localite:'Dapaong',products:['Viande bovine','Lait'],need:'Vétérinaire, Acheteurs hebdomadaires',volume:3000,price:2500,photo_url:'https://images.unsplash.com/photo-1560493676-04071c5f467b?w=200',certifications:['quality'],lat:10.8636,lng:0.2034,phone:'+22890000008',whatsapp:'+22890000008',email:'elevage.savanes@example.com',verified:true},
-    {name:'Ferme Avicole Kara',role:'éleveur',region:'Kara',localite:'Kara',products:['Poulets','Œufs'],need:'Aliments pour volaille, Distributeurs',volume:5000,price:1800,photo_url:'https://images.unsplash.com/photo-1548550023-2bdb3c5beed7?w=200',certifications:['quality','bio'],lat:9.5517,lng:1.1861,phone:'+22890000009',whatsapp:'+22890000009',email:'avicole.kara@example.com',verified:true},
-    {name:'Porcins Plateaux',role:'éleveur',region:'Plateaux',localite:'Notse',products:['Porcs','Viande porcine'],need:'Abattoir partenaire, Transport réfrigéré',volume:2500,price:2200,photo_url:'https://images.unsplash.com/photo-1516467508483-a7212febe31a?w=200',certifications:[],lat:6.9503,lng:1.1650,phone:'+22890000010',whatsapp:'+22890000010',email:'porcins.notse@example.com',verified:false},
-    {name:'LogiTrans Togo',role:'transporteur',region:'Maritime',localite:'Lomé',products:[],need:'Courses hebdo Lomé-Kpalimé; capacité 10T',certifications:[],lat:6.1319,lng:1.2224,phone:'+22890000003',whatsapp:'+22890000003',email:'logitrans@example.com',verified:true}, 
-    {name:'AgroTransfo Kara',role:'transformateur',region:'Kara',localite:'Kara',products:['Huile de soja'],need:'Approvisionnement régulier Soja 20T/mois',volume:5000,price:800,photo_url:'https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?w=200',certifications:['bio','quality','fair'],lat:9.5517,lng:1.1861,phone:'+22890000004',whatsapp:'+22890000004',email:'agrotransfo.kara@example.com',verified:true}, 
-    {name:"Grossiste Marché d'Adawlato",role:'grossiste',region:'Maritime',localite:'Lomé',products:['Maïs','Igname','Légumes'],need:'Producteurs certifiés; contrats saisonniers',volume:15000,price:420,certifications:['quality'],lat:6.1319,lng:1.2224,phone:'+22890000005',whatsapp:'+22890000005',email:'grossiste.adawlato@example.com',verified:false}, 
-    {name:'Détaillant Boutique Agro Sokodé',role:'detaillant',region:'Centrale',localite:'Sokodé',products:['Légumes','Fruits'],need:'Paniers hebdo 200kg',volume:2000,price:500,certifications:[],lat:8.9834,lng:1.1426,phone:'+22890000006',whatsapp:'+22890000006',email:'det.sokode@example.com',verified:false}, 
-    {name:'ONG Appui Agricole',role:'institution',region:'Plateaux',localite:'Atakpamé',products:[],need:'Suivi data régionale, formations',certifications:[],phone:'+22890000007',whatsapp:'+22890000007',email:'ong.atakpame@example.com',verified:true} 
-  ]; 
-  for(const a of actors) {
-    await db.query(`INSERT INTO actors (name,role,region,localite,products,need,volume,price,photo_url,certifications,lat,lng,phone,whatsapp,email,verified,owner_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,NULL)`, [a.name,a.role,a.region,a.localite||'',JSON.stringify(a.products||[]),a.need||'',a.volume||null,a.price||null,a.photo_url||'',JSON.stringify(a.certifications||[]),a.lat||null,a.lng||null,a.phone||'',a.whatsapp||'',a.email||'',a.verified]);
-  }
-  const logs=[ 
-    {type:'need',title:'Transport Kpalimé → Lomé',region:'Plateaux',details:'Maïs 12T palette, ramassage sous 7 jours',contact:'+22890000001',whatsapp:'+22890000001'}, 
-    {type:'offer',title:'Camion 10T Lomé → Kpalimé (Mer/Sam)',region:'Maritime',details:'Tarif négociable, contact LogiTrans',contact:'+22890000003',whatsapp:'+22890000003'} 
-  ]; 
-  for(const l of logs) {
-    await db.query('INSERT INTO logistics (type,title,region,details,contact,whatsapp,owner_id) VALUES ($1,$2,$3,$4,$5,$6,NULL)', [l.type,l.title,l.region,l.details||'',l.contact||'',l.whatsapp||'']);
-  }
-  res.status(201).json({ok:true}); 
-});
-
 // Fonction pour normaliser les produits (rétrocompatibilité string → object)
 function normalizeProducts(products) {
   if (!products || products.length === 0) return [];
@@ -447,7 +413,6 @@ app.get('/api/market/prices', async (req,res)=>{
 app.get('/api/platform/stats', async (req,res)=>{ 
   try {
     const actorCount = await db.getOne('SELECT COUNT(*) as c FROM actors', []);
-    const userCount = await db.getOne('SELECT COUNT(*) as c FROM users', []);
     const regionCount = await db.getOne('SELECT COUNT(DISTINCT region) as c FROM actors', []);
     
     // Count unique products - handles both string and object formats
@@ -465,12 +430,11 @@ app.get('/api/platform/stats', async (req,res)=>{
     
     res.json({
       actors: parseInt(actorCount?.c) || 0,
-      users: parseInt(userCount?.c) || 0,
       regions: parseInt(regionCount?.c) || 0,
       products: uniqueProducts.size
     });
   } catch(e) {
-    res.json({ actors: 0, users: 0, regions: 0, products: 0 });
+    res.json({ actors: 0, regions: 0, products: 0 });
   }
 });
 
@@ -1233,6 +1197,7 @@ app.get('/api/stats/budgets', requireAuth, async (req,res)=>{
   res.json(budgetStats);
 });
 
+app.use('/api', (req,res)=> res.status(404).json({error:'not_found'}));
 app.use(express.static(path.join(__dirname,'public')));
 app.get('*',(req,res)=> res.sendFile(path.join(__dirname,'public/index.html')));
 

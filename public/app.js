@@ -34,7 +34,6 @@ async function loadPlatformStats(){
     document.getElementById('statActors').textContent = stats.actors || '0';
     document.getElementById('statRegions').textContent = stats.regions || '0';
     document.getElementById('statProducts').textContent = stats.products || '0';
-    document.getElementById('statUsers').textContent = stats.users || '0';
   } catch(e) {
     console.log('Stats not available');
   }
@@ -48,7 +47,7 @@ async function openStatsDrillDown(type) {
   let title = '', content = '';
   
   if (type === 'actors') {
-    title = '👥 Détail des Acteurs';
+    title = '👥 Coopératives référencées';
     try {
       const r = await fetch('/api/actors');
       const actors = await r.json();
@@ -83,7 +82,7 @@ async function openStatsDrillDown(type) {
             </div>
           </div>
         </div>
-        <p class="drill-hint">Cliquez sur un élément pour filtrer les acteurs</p>
+        <p class="drill-hint">Cliquez sur un élément pour filtrer les coopératives référencées</p>
       `;
     } catch(e) {
       content = '<p class="muted">Chargement des données...</p>';
@@ -106,14 +105,14 @@ async function openStatsDrillDown(type) {
           ${Object.entries(byRegion).sort((a,b) => b[1].count - a[1].count).map(([region, data]) => `
             <div class="drill-region-card" onclick="filterActorsByRegion('${region}')">
               <div class="drill-region-name">${region}</div>
-              <div class="drill-region-count">${data.count} acteur${data.count > 1 ? 's' : ''}</div>
+              <div class="drill-region-count">${data.count} coopérative${data.count > 1 ? 's' : ''} référencée${data.count > 1 ? 's' : ''}</div>
               <div class="drill-region-roles">
                 ${Object.entries(data.roles).map(([role, c]) => `<span class="badge">${roleLabel(role)}: ${c}</span>`).join('')}
               </div>
             </div>
           `).join('')}
         </div>
-        <p class="drill-hint">Cliquez sur une région pour voir ses acteurs</p>
+        <p class="drill-hint">Cliquez sur une région pour voir ses coopératives référencées</p>
       `;
     } catch(e) {
       content = '<p class="muted">Chargement...</p>';
@@ -141,37 +140,16 @@ async function openStatsDrillDown(type) {
           ${Object.entries(products).sort((a,b) => b[1].count - a[1].count).map(([name, data]) => `
             <div class="drill-product-card" onclick="filterActorsByProduct('${name.replace(/'/g, "\\'")}')">
               <div class="drill-product-name">${name}</div>
-              <div class="drill-product-count">${data.count} vendeur${data.count > 1 ? 's' : ''}</div>
+              <div class="drill-product-count">${data.count} coopérative${data.count > 1 ? 's' : ''} référencée${data.count > 1 ? 's' : ''}</div>
             </div>
           `).join('')}
         </div>
-        <p class="drill-hint">Cliquez sur un produit pour voir les vendeurs</p>
+        <p class="drill-hint">Cliquez sur un produit pour voir les coopératives référencées</p>
       `;
     } catch(e) {
       content = '<p class="muted">Chargement...</p>';
     }
-  } else if (type === 'users') {
-    title = '👤 Communauté';
-    content = `
-      <div class="drill-community">
-        <div class="drill-stat-big">
-          <span class="drill-big-number">${document.getElementById('statUsers').textContent}</span>
-          <span class="drill-big-label">Utilisateurs inscrits</span>
-        </div>
-        <div class="drill-features">
-          <div class="drill-feature">
-            <span class="drill-feature-icon">✅</span>
-            <div>
-              <strong>Compte gratuit — tout inclus</strong>
-              <p>Acteurs illimités, accès complet à la carte, aux contacts, aux statistiques et aux exports</p>
-            </div>
-          </div>
-        </div>
-        <button onclick="document.getElementById('btnLogin').click(); this.closest('dialog').close();" class="btn-primary-large" style="margin-top:20px;">Rejoindre la communauté</button>
-      </div>
-    `;
   }
-  
   dlg.innerHTML = `
     <div class="dialog-body">
       <h3>${title}</h3>
@@ -578,14 +556,6 @@ if(btnLocateMe) {
     }
   };
 }
-
-const btnSeed = document.getElementById('btnSeed');
-if(btnSeed) btnSeed.onclick=async()=>{
-  if(!ME?.is_admin || !confirm('Supprimer les données acteurs, logistique et avis pour charger la démonstration ? Cette opération est irréversible.')) return;
-  const r=await fetch('/api/seed',{method:'POST'});
-  if(r.ok){ await loadActors(); await loadLogistics(); renderMap(); renderStockSummary(); }
-  else { const err=await r.json(); alert(err.message || 'Opération refusée'); }
-};
 
 function canManageActor(actor) {
   return ME && !ME.is_commercial && (ME.is_admin || actor.owner_id === ME.id);
@@ -3928,7 +3898,6 @@ async function boot(){
   
   const adminTab = document.getElementById('adminTab');
   if(adminTab) adminTab.style.display = ME && ME.is_admin ? 'inline-block' : 'none';
-  if(btnSeed) btnSeed.style.display = ME?.is_admin ? 'inline-block' : 'none';
   
   const commercialTab = document.getElementById('commercialTab');
   if(commercialTab) commercialTab.style.display = ME && ME.is_commercial ? 'inline-block' : 'none';

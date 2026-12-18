@@ -368,7 +368,7 @@ Votre URL sera :
 Allez sur :  
 **`https://agrireseau-pro.onrender.com`**
 
-Cliquez sur **"Réinitialiser (seed)"** pour créer des acteurs de démonstration.
+Vérifiez les compteurs publics : coopératives référencées, régions et produits. Aucun seed de démonstration ne doit être chargé.
 
 ---
 

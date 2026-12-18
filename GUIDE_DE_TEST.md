@@ -405,14 +405,9 @@ Voici des durées réalistes à tester :
 
 ---
 
-## 📊 Données de Test Pré-remplies
+## 📊 Données publiques
 
-Utilisez le bouton **"Réinitialiser (seed)"** pour charger des données exemple :
-- 10 acteurs (producteurs, éleveurs, transformateurs, etc.)
-- Différentes régions du Togo
-- Produits variés (agriculture + élevage)
-- Certifications
-- Coordonnées GPS
+Aucun seed de démonstration n’est disponible. Les compteurs publics doivent indiquer uniquement les coopératives référencées, leurs régions et leurs produits, sans compteur d’utilisateurs pré-créés.
 
 ---
 

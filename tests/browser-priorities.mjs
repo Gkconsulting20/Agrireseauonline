@@ -63,7 +63,7 @@ const server = createServer(async (req, res) => {
     else if (req.url === '/api/notifications/history') {
       result=[{id:1,status:'pending',message:'Ancienne demande',created_at:'2026-01-01'}];
     }
-    else if (req.url === '/api/platform/stats') result = {actors:1,users:1,products:1,regions:1};
+    else if (req.url === '/api/platform/stats') result = {actors:1,products:1,regions:1};
     else if (req.url === '/api/user/profile') { user = {...user,...body}; result = user; }
     res.end(JSON.stringify(result));
     return;
@@ -127,7 +127,10 @@ try {
   await cdp('Runtime.enable'); await cdp('Page.enable');
   await cdp('Page.navigate',{url});
   await wait('window._booted');
-  assert.equal(await evaluate('document.querySelector("#btnSeed").style.display'), 'none');
+  assert.equal(await evaluate('!!document.querySelector("#btnSeed")'), false);
+  assert.equal(await evaluate('!!document.querySelector("#statUsers")'), false);
+  assert.equal(await evaluate('document.querySelector("#platformStats").textContent.includes("Coopératives référencées")'), true);
+  assert.equal(await evaluate('document.querySelector("#platformStats").textContent.includes("Utilisateurs")'), false);
   const originalUser = user;
   for (const identity of [{id:99,is_admin:false}, {id:99,is_admin:true}, originalUser]) {
     user = identity;
@@ -147,7 +150,7 @@ try {
     await evaluate('document.querySelector("#frmForgotPassword").closest("dialog").remove()');
     await evaluate('document.querySelector("#frmLogin").closest("dialog").remove()');
   }
-  console.log('PASS: droits de gestion des fiches, démonstration masquée et récupération sans lien ni contact exposés');
+  console.log('PASS: droits de gestion des fiches, compteurs honnêtes sans seed et récupération sans lien ni contact exposés');
   for (const currentPlan of ['free','premium']) {
     plan=currentPlan;
     viewsAvailable=false;

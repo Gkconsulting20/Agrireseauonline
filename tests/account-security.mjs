@@ -155,17 +155,17 @@ try {
   assert.equal((await request('/api/actors/11','DELETE',null,a)).status,204);
   assert.equal((await request('/api/actors/12','DELETE',null,b)).status,204);
   const before = state.writes.length;
-  assert.equal((await request('/api/seed','POST')).status,401);
-  assert.equal((await request('/api/seed','POST',{},a)).status,403);
-  assert.equal((await request('/api/seed','POST',{},sales)).status,403);
-  assert.equal((await request('/api/seed','POST',{},admin)).status,403);
+  assert.equal((await request('/api/seed','POST')).status,404);
+  assert.equal((await request('/api/seed','POST',{},a)).status,404);
+  assert.equal((await request('/api/seed','POST',{},sales)).status,404);
+  assert.equal((await request('/api/seed','POST',{},admin)).status,404);
   assert.equal(state.writes.length,before);
   state.users.find(u=>u.id===3).is_admin=false;
   assert.equal((await request('/api/admin/users','GET',null,admin)).status,403,'Revoked admin rights apply immediately');
   state.users.find(u=>u.id===1).status='blocked';
   assert.equal((await request('/api/actors/20','PUT',payload,a)).status,401);
   console.log('PASS: anonymous, two separate accounts, owner, admin, commercial, orphan, missing and invalid actor IDs');
-  console.log('PASS: demo disabled without any writes; blocked accounts and revoked admin sessions denied');
+  console.log('PASS: demo seed route removed without any writes; blocked accounts and revoked admin sessions denied');
 } finally {await app.close();}
 
 const recovery = await start();
@@ -262,7 +262,7 @@ for(const env of [{NODE_ENV:'production',ENABLE_DEMO_SEED:'true'}, {NODE_ENV:'de
   const demo = await start({env});
   try {
     const admin = await demo.login('admin@example.test');
-    assert.equal((await demo.request('/api/seed','POST',{},admin)).status,403);
+    assert.equal((await demo.request('/api/seed','POST',{},admin)).status,404);
     assert.equal(demo.state.writes.length,0);
   } finally {await demo.close();}
 }
