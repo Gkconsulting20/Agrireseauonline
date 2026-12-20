@@ -8,6 +8,7 @@ import vm from 'node:vm';
 import { readFile } from 'node:fs/promises';
 import bcrypt from 'bcryptjs';
 import { TOGO_REGIONS } from '../public/reference-data.js';
+import { applyCommercialVisibility } from '../public/commercial-ui.js';
 import { mountPasswordRecovery } from '../security/password-recovery.js';
 
 const hash = bcrypt.hashSync('FixturePasswordOnly123', 4);
@@ -197,7 +198,8 @@ try {
   assert.ok(!/Clients Premium|commercialPremiumUsers/.test(indexHtml));
   assert.match(appJs, /\?code=\$\{encodeURIComponent\(code\)\}/, 'lien d’affiliation construit');
   assert.match(appJs, /URLSearchParams\(window\.location\.search\)\.get\('code'\)/, 'code pré-rempli depuis le lien');
-  assert.match(appJs, /loadCommercialStats\(\);\n  \} else \{/, 'dashboard chargé dès la connexion');
+  assert.match(appJs, /if\(applyCommercialVisibility\(document, ME\)\)\{\n    loadCommercialStats\(\);/, 'dashboard chargé dès la connexion');
+  assert.ok(!appJs.includes('_commercialLinkHandled = true'), 'connexion rouverte après déconnexion sur /commercial');
   assert.ok(!/premium_recruits|premiumUsers|Clients Premium/.test(appJs));
   assert.ok(appJs.includes("/^\\/commercial\\/?$/"), 'lien direct /commercial reconnu');
   assert.ok(appJs.includes("history.replaceState(null,'','/commercial')"), 'URL /commercial sur onglet Performance');
@@ -205,7 +207,60 @@ try {
   assert.match(guide, /inscriptions validées/i);
   assert.ok(!/1 000 FCFA|commission estimée|passer Premium|activer Premium/i.test(guide), 'guide sans Premium/commission');
 
-  console.log('PASS: espace commercial — code affiché, lien d’affiliation, rattachement, code invalide refusé, inscriptions validées, zéro commission/Premium, CSV et cloisonnement');
+  // Déconnexion depuis le tableau de bord commercial (friction 20 déc. 2026) :
+  // section fermée, code/lien/recrues purgés, onglets publics restaurés,
+  // retour à l'onglet Acteurs — sans rechargement. Faux DOM minimal.
+  const fakeEl = () => {
+    const classes = new Set();
+    return {style: {}, textContent: '', value: '', innerHTML: '',
+      classList: {add: c => classes.add(c), remove: c => classes.delete(c), contains: c => classes.has(c)}};
+  };
+  const byId = {}; const tabButtons = {}; const sections = {};
+  for (const id of ['commercialTab', 'btnAddActor', 'budgetTab', 'costingTab', 'statsTab', 'settingsTab',
+    'commercialTotalUsers', 'commercialTotalActors', 'commercialValidatedUsers',
+    'commercialCodeDisplay', 'commercialLinkDisplay', 'commercialRecruitsList']) byId[id] = fakeEl();
+  for (const tab of ['actors', 'map', 'logistics', 'budget', 'costing', 'stats', 'settings', 'admin', 'commercial']) {
+    tabButtons[tab] = fakeEl(); sections[tab] = fakeEl(); byId[tab] = sections[tab];
+  }
+  const fakeDoc = {
+    getElementById: id => byId[id] || null,
+    querySelector: sel => tabButtons[sel.match(/data-tab="(\w+)"/)[1]] || null,
+    querySelectorAll: sel => sel === '.tabs button' ? Object.values(tabButtons) : Object.values(sections),
+  };
+  // Arrivée connecté commercial, données chargées
+  sections.actors.classList.add('active'); tabButtons.actors.classList.add('active');
+  assert.equal(applyCommercialVisibility(fakeDoc, {is_commercial: true}), true);
+  byId.commercialCodeDisplay.value = 'COM-ALPHA-1111';
+  byId.commercialLinkDisplay.value = 'https://agrireseau.online/?code=COM-ALPHA-1111';
+  byId.commercialRecruitsList.innerHTML = '<tr><td>Recrue Active</td></tr>';
+  byId.commercialTotalUsers.textContent = '2';
+  assert.equal(tabButtons.actors.style.display, 'none', 'onglets publics masqués pour le commercial');
+  assert.equal(tabButtons.map.style.display, 'none');
+  assert.equal(byId.budgetTab.style.display, 'none');
+  assert.equal(byId.btnAddActor.style.display, 'none');
+  assert.ok(sections.commercial.classList.contains('active'), 'Performance affichée');
+  assert.ok(!sections.actors.classList.contains('active'));
+  // Déconnexion : tout est purgé et restauré, sans rechargement
+  assert.equal(applyCommercialVisibility(fakeDoc, null), false);
+  assert.ok(!sections.commercial.classList.contains('active'), 'section Commercial fermée après déconnexion');
+  assert.ok(sections.actors.classList.contains('active'), 'retour à l’onglet public Acteurs');
+  assert.ok(tabButtons.actors.classList.contains('active'));
+  assert.equal(byId.commercialCodeDisplay.value, '', 'code purgé');
+  assert.equal(byId.commercialLinkDisplay.value, '', 'lien purgé');
+  assert.ok(!byId.commercialRecruitsList.innerHTML.includes('Recrue Active'), 'recrues purgées');
+  assert.equal(byId.commercialTotalUsers.textContent, '0', 'compteurs remis à zéro');
+  assert.equal(tabButtons.actors.style.display, '', 'onglets publics restaurés');
+  assert.equal(tabButtons.logistics.style.display, '');
+  assert.equal(byId.btnAddActor.style.display, '', 'bouton Ajouter un acteur restauré');
+  assert.equal(byId.commercialTab.style.display, 'none');
+  assert.equal(byId.budgetTab.style.display, 'none', 'onglets membres masqués déconnecté');
+  // Reconnexion compte normal puis commercial : états cohérents
+  assert.equal(applyCommercialVisibility(fakeDoc, {is_commercial: false}), false);
+  assert.equal(byId.budgetTab.style.display, 'inline-block', 'onglets membres restaurés pour un compte normal');
+  assert.equal(applyCommercialVisibility(fakeDoc, {is_commercial: true}), true);
+  assert.ok(sections.commercial.classList.contains('active'), 'Performance réaffichée à la reconnexion commerciale');
+
+  console.log('PASS: espace commercial — code affiché, lien d’affiliation, rattachement, code invalide refusé, inscriptions validées, zéro commission/Premium, CSV, cloisonnement et déconnexion propre (section fermée, données purgées, onglets restaurés)');
 } finally {
   server.closeAllConnections();
   await new Promise(r => server.close(r));

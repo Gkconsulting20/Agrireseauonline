@@ -1,11 +1,15 @@
 // AgriRéseau — service worker PWA
 // network-first pour les navigations, cache-first pour les statics même origine.
 // Les appels API (/api/*) et les ressources externes ne sont JAMAIS mis en cache.
-const CACHE = 'agrireseau-v1';
+// v2 (20 déc. 2026) : correctif déconnexion espace commercial — sans ce
+// changement de nom, le cache-first servait l'ancien app.js indéfiniment.
+const CACHE = 'agrireseau-v2';
 const CORE = [
   '/',
   '/index.html',
   '/app.js',
+  '/commercial-ui.js',
+  '/reference-data.js',
   '/style.css',
   '/manifest.webmanifest',
   '/icon-192.png',

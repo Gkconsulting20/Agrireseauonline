@@ -1,4 +1,5 @@
 import { TOGO_REGIONS, ROLE_OPTIONS } from './reference-data.js';
+import { applyCommercialVisibility } from './commercial-ui.js';
 
 const tabs=document.querySelectorAll('.tabs button'), sections=document.querySelectorAll('.tab');
 tabs.forEach(b=> b.addEventListener('click',()=>{ 
@@ -3900,43 +3901,11 @@ async function boot(){
   const adminTab = document.getElementById('adminTab');
   if(adminTab) adminTab.style.display = ME && ME.is_admin ? 'inline-block' : 'none';
   
-  const commercialTab = document.getElementById('commercialTab');
-  if(commercialTab) commercialTab.style.display = ME && ME.is_commercial ? 'inline-block' : 'none';
-  
-  // Les commerciaux ne peuvent accéder qu'à leur dashboard commercial
-  if(ME && ME.is_commercial){
-    // Masquer tous les onglets sauf Commercial
-    const tabsToHide = ['actorsTab', 'mapTab', 'logisticsTab', 'budgetTab', 'costingTab', 'statsTab', 'settingsTab'];
-    tabsToHide.forEach(tabId => {
-      const tab = document.getElementById(tabId);
-      if(tab) tab.style.display = 'none';
-    });
-    
-    // Masquer le bouton "Ajouter un acteur"
-    const addActorBtn = document.getElementById('btnAddActor');
-    if(addActorBtn) addActorBtn.style.display = 'none';
-    
-    // Activer automatiquement l'onglet Commercial
-    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-    document.querySelectorAll('section').forEach(s => s.classList.remove('active'));
-    if(commercialTab){
-      commercialTab.classList.add('active');
-      document.getElementById('commercial').classList.add('active');
-    }
+  // Visibilité des onglets selon le compte, purge du tableau de bord
+  // commercial à la déconnexion et retour à l'onglet public par défaut :
+  // voir commercial-ui.js (testé dans tests/commercial-space.mjs).
+  if(applyCommercialVisibility(document, ME)){
     loadCommercialStats();
-  } else {
-    // Pour les utilisateurs normaux, afficher les onglets appropriés
-    const statsTab = document.getElementById('statsTab');
-    if(statsTab) statsTab.style.display = ME ? 'inline-block' : 'none';
-    
-    const settingsTab = document.getElementById('settingsTab');
-    if(settingsTab) settingsTab.style.display = ME ? 'inline-block' : 'none';
-    
-    const budgetTab = document.getElementById('budgetTab');
-    if(budgetTab) budgetTab.style.display = ME ? 'inline-block' : 'none';
-    
-    const costingTab = document.getElementById('costingTab');
-    if(costingTab) costingTab.style.display = ME ? 'inline-block' : 'none';
   }
   
   await loadRefs(); 
@@ -3955,10 +3924,11 @@ async function boot(){
 
   // Lien direct espace commercial : agrireseau.online/commercial
   // Connecté commercial : le tableau de bord Performance est déjà activé
-  // ci-dessus. Non connecté : ouvrir directement la connexion (une fois).
+  // ci-dessus. Non connecté : ouvrir directement la connexion — à chaque
+  // boot, donc aussi après une déconnexion depuis le tableau de bord
+  // (l'ancien verrou _commercialLinkHandled empêchait sa réouverture).
   // Connecté non commercial : prévenir, l'espace est réservé aux commerciaux.
-  if(/^\/commercial\/?$/.test(window.location.pathname) && !window._commercialLinkHandled){
-    window._commercialLinkHandled = true;
+  if(/^\/commercial\/?$/.test(window.location.pathname)){
     if(!ME){ openLogin(); }
     else if(!ME.is_commercial){ alert('Cet espace est réservé aux comptes commerciaux AgriRéseau. Connectez-vous avec votre compte commercial.'); }
   }
