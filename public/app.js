@@ -1,5 +1,5 @@
-import { TOGO_REGIONS, ROLE_OPTIONS } from './reference-data.js';
-import { applyCommercialVisibility } from './commercial-ui.js';
+import { TOGO_REGIONS, ROLE_OPTIONS } from './reference-data.js?v=20261227-3';
+import { applyCommercialVisibility } from './commercial-ui.js?v=20261227-3';
 
 const tabs=document.querySelectorAll('.tabs button'), sections=document.querySelectorAll('.tab');
 tabs.forEach(b=> b.addEventListener('click',()=>{ 
@@ -3946,12 +3946,7 @@ window.filterActorsByProduct = filterActorsByProduct;
 
 await boot();
 
-// PWA — enregistrement du service worker + bouton d'installation
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch((e) => console.log('SW non enregistré', e));
-  });
-}
+// PWA — bouton d'installation (enregistrement du service worker dans index.html)
 let _installPrompt = null;
 const _btnInstall = document.getElementById('btnInstall');
 function _refreshInstallButton() {

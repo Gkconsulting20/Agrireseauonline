@@ -7,6 +7,30 @@
 <meta name="author" content="AgriRéseau Pro">
 <meta name="theme-color" content="#059669">
 <link rel="manifest" href="/manifest.webmanifest">
+<script>
+// PWA : vérifier activement les mises à jour et recharger une seule fois
+// quand le nouveau service worker prend le contrôle, afin que la version
+// installée ne reste pas sur un ancien HTML/CSS/JS (comme orionexa.net).
+// Enregistrement ici, indépendant d'app.js : même si l'ancien app.js est
+// encore en cache, la vérification de mise à jour a lieu.
+if ('serviceWorker' in navigator) {
+  var refreshingForUpdate = false;
+  navigator.serviceWorker.addEventListener('controllerchange', function() {
+    if (refreshingForUpdate) return;
+    try {
+      if (sessionStorage.getItem('agrireseau-sw-reloaded') === '20261227-3') return;
+      sessionStorage.setItem('agrireseau-sw-reloaded', '20261227-3');
+    } catch (e) { /* sessionStorage indisponible : le verrou ci-dessus suffit */ }
+    refreshingForUpdate = true;
+    window.location.reload();
+  });
+  window.addEventListener('load', function() {
+    navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
+      .then(function(registration) { return registration.update(); })
+      .catch(function() { /* L'application reste utilisable sans PWA. */ });
+  });
+}
+</script>
 <link rel="apple-touch-icon" href="/icon-192.png">
 <meta property="og:title" content="AgriRéseau Pro Togo">
 <meta property="og:description" content="La plateforme agricole qui connecte tout le Togo - Producteurs, éleveurs, transporteurs, grossistes">
@@ -15,7 +39,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/style.css?v=20261227-3">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 </head><body>
 <header class="topbar"><div class="brand">
@@ -492,5 +516,5 @@
 </section>
 <footer class="btm"><small>AgriRéseau Pro Togo - La plateforme agricole qui connecte producteurs, éleveurs, transporteurs et acheteurs.</small></footer>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script type="module" src="/app.js"></script>
+<script type="module" src="/app.js?v=20261227-3"></script>
 </body></html>

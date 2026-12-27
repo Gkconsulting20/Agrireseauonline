@@ -38,6 +38,23 @@ export default {
       });
     }
 
-    return env.ASSETS.fetch(request);
+    const assetResponse = await env.ASSETS.fetch(request);
+    // HTML/CSS/JS/manifest et le service worker lui-même : revalidation
+    // systématique, pour qu'une PWA installée détecte la nouvelle version
+    // (le service worker fait ensuite du network-first avec repli cache).
+    // Les réponses /api/* ci-dessus ne sont pas touchées (cookies, auth).
+    if (
+      url.pathname === "/" ||
+      /\.(?:html|css|js|webmanifest)$/i.test(url.pathname)
+    ) {
+      const headers = new Headers(assetResponse.headers);
+      headers.set("Cache-Control", "no-cache");
+      return new Response(assetResponse.body, {
+        status: assetResponse.status,
+        statusText: assetResponse.statusText,
+        headers,
+      });
+    }
+    return assetResponse;
   },
 };
