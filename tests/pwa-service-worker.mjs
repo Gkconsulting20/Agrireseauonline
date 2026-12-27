@@ -208,4 +208,27 @@ try {
   assert.notEqual(apiRes.headers.get('Cache-Control'), 'no-cache', 'en-têtes API non réécrits par le Worker');
 } finally { globalThis.fetch = realFetch; }
 
+// Worker : repli SPA (/commercial) et run_worker_first.
+const spaEnv = { ASSETS: { fetch: async (input) => {
+  const path = new URL(typeof input === 'string' ? input : input.url).pathname;
+  return new Response('INDEX SPA', { status: 200, headers: { 'Content-Type': 'text/html' } }); // repli SPA d'ASSETS, même pour un .png absent
+} } };
+const commercialRes = await worker.fetch(new Request(ORIGIN + '/commercial'), spaEnv, {});
+assert.equal(commercialRes.status, 200, '/commercial servi en 200 par le Worker (SPA)');
+assert.equal(await commercialRes.text(), 'INDEX SPA', '/commercial reçoit index.html à la même adresse');
+assert.equal(commercialRes.headers.get('Cache-Control'), 'no-cache', 'HTML SPA en no-cache');
+const missingPng = await worker.fetch(new Request(ORIGIN + '/absent.png'), spaEnv, {});
+assert.equal(missingPng.status, 404, 'fichier absent reste 404, pas de repli SPA');
+const throwingEnv = { ASSETS: { fetch: async (input) => {
+  const path = new URL(typeof input === 'string' ? input : input.url).pathname;
+  if (path !== '/') throw new Error('assets boom');
+  return new Response('INDEX SPA', { status: 200 });
+} } };
+const fallbackRes = await worker.fetch(new Request(ORIGIN + '/commercial'), throwingEnv, {});
+assert.equal(fallbackRes.status, 200, 'ASSETS en erreur -> repli index, pas de 500');
+const wrangler = await readFile(new URL('../wrangler.jsonc', import.meta.url), 'utf8');
+assert.match(wrangler, /"binding": "ASSETS"/, 'liaison ASSETS déclarée (sinon env.ASSETS absent)');
+assert.match(wrangler, /"run_worker_first": true/, 'Worker invoqué avant les assets (en-têtes + SPA)');
+assert.match(wrangler, /"name": "agrireseauonline"/, 'Worker agrireseauonline');
+
 console.log('PWA service worker: OK (v3 network-first, repli offline, API jamais en cache, reload unique)');
