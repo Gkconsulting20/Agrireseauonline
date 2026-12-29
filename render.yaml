@@ -6,7 +6,7 @@ services:
     branch: main
     buildCommand: npm install
     startCommand: npm start
-    healthCheckPath: /api/platform/stats
+    healthCheckPath: /healthz
     plan: free
     envVars:
       - key: NODE_ENV

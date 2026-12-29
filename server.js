@@ -44,6 +44,9 @@ app.use(session({
   cookie: { maxAge: 1000*60*60*24*7, httpOnly: true, sameSite: 'lax' }
 }));
 app.use(cors({ origin: true, credentials: true }));
+// Santé Render : réponse sans aucun accès base, pour que le health check
+// (toutes les quelques secondes) n'empêche pas Neon de s'endormir.
+app.get('/healthz', (req, res) => res.json({ ok: true }));
 // PWA : servir le manifeste avec le bon type MIME (certaines versions de
 // `mime` ne connaissent pas .webmanifest).
 app.get('/manifest.webmanifest', (req, res) => {
